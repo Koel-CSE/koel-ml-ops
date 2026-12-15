@@ -29,7 +29,7 @@ jobs:
           KOEL_REPO_PAT: ${{ secrets.KOEL_REPO_PAT }}
           KOEL_TARGET_REPO: ${{ secrets.KOEL_TARGET_REPO }}
         run: |
-          git clone --depth 1 --branch cloud/neon-deno-cutover "https://x-access-token:${KOEL_REPO_PAT}@github.com/${KOEL_TARGET_REPO}.git" src > /dev/null 2>&1
+          git clone --depth 1 "https://x-access-token:${KOEL_REPO_PAT}@github.com/${KOEL_TARGET_REPO}.git" src > /dev/null 2>&1
           echo ok
       - uses: actions/setup-python@v5
         with:
