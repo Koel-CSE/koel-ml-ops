@@ -1,0 +1,37 @@
+# Starts run5's session loop. GitHub delays cron here by hours, so this fires
+# early several times, waits for the session, then dispatches once. A second
+# dispatch queues behind the first and exits when the session is over.
+name: run6
+
+on:
+  workflow_dispatch: {}
+  schedule:
+    - cron: "0 17 * * *"
+    - cron: "0 19 * * *"
+    - cron: "0 21 * * *"
+    - cron: "0 23 * * *"
+    - cron: "0 1 * * *"
+
+permissions:
+  actions: write
+
+concurrency:
+  group: run6
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: "1"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          now=$(date -u +%s); start=$(date -u -d "today 03:55" +%s); end=$(date -u -d "today 08:45" +%s)
+          if [ "$now" -ge "$end" ]; then start=$((start + 86400)); fi
+          if [ "$(date -u -d "@$start" +%u)" -gt 5 ]; then echo skip; exit 0; fi
+          wait=$((start - now))
+          if [ "$wait" -gt 20400 ]; then echo early; exit 0; fi
+          if [ "$wait" -gt 0 ]; then sleep "$wait"; fi
+          gh workflow run run5.yml -R "$GITHUB_REPOSITORY" -f m=d && echo started

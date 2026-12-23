@@ -12,7 +12,7 @@ on:
         required: false
         default: "a"
         type: choice
-        options: ["a", "b", "c", "d", "e", "f", "g"]
+        options: ["a", "b", "c", "d", "e", "f", "g", "h"]
       x:
         description: "x"
         required: false
@@ -23,9 +23,8 @@ on:
         required: false
         default: ""
         type: string
-  # Deno (15s poller) owns intraday polling since 2026-10-23. Scheduled runs
-  # only write EOD bars (mode b, idempotent). Several fires as backups because
-  # GitHub delays cron on this repo (15:00-16:30 SLT).
+  # run6.yml starts the session loop (mode d) each market day. Scheduled runs
+  # here only write EOD bars (mode b, idempotent), as backups for the loop.
   schedule:
     - cron: "30 9 * * 1-5"
     - cron: "0 10 * * 1-5"
@@ -50,7 +49,7 @@ jobs:
           KOEL_REPO_PAT: ${{ secrets.KOEL_REPO_PAT }}
           KOEL_TARGET_REPO: ${{ secrets.KOEL_TARGET_REPO }}
         run: |
-          git clone --depth 1 "https://x-access-token:${KOEL_REPO_PAT}@github.com/${KOEL_TARGET_REPO}.git" src > /dev/null 2>&1
+          git clone --depth 1 --branch claude/cloudflare-d1 "https://x-access-token:${KOEL_REPO_PAT}@github.com/${KOEL_TARGET_REPO}.git" src > /dev/null 2>&1
           test -f src/scripts/ci_prices.sh
           echo ok
 
@@ -65,25 +64,27 @@ jobs:
       - name: "3"
         working-directory: src
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          D1_GATEWAY_URL: ${{ secrets.D1_GATEWAY_URL }}
+          D1_GATEWAY_SECRET: ${{ secrets.D1_GATEWAY_SECRET }}
+          KOEL_TELEGRAM_PAUSED: "1"
           M: ${{ inputs.m || 'b' }}
           X: ${{ inputs.x || '' }}
           Y: ${{ inputs.y || '' }}
         run: |
           case "$M" in
             a) bash scripts/ci_prices.sh poll ;;
+            h) KOEL_TICK_FORCE=1 bash scripts/ci_prices.sh poll ;;
             b) bash scripts/ci_prices.sh eod ;;
             c) bash scripts/ci_prices.sh backfill "$X" "$Y" ;;
             d)
-              # Market-session loop: a tick every 5 min until 14:35 SLT (09:05 UTC),
+              # Market-session loop: a tick every 15 min until 14:35 SLT (09:05 UTC),
               # then the day's EOD bars once. Single tick failures don't stop the loop.
               end=$(date -u -d "today 09:05" +%s); n=0; bad=0
               while [ "$(date -u +%s)" -lt "$end" ]; do
                 t0=$(date -u +%s)
                 if bash scripts/ci_prices.sh poll > /dev/null 2>&1; then :; else bad=$((bad+1)); fi
                 n=$((n+1))
-                left=$(( 300 - ( $(date -u +%s) - t0 ) )); [ "$left" -gt 0 ] && sleep "$left"
+                left=$(( 900 - ( $(date -u +%s) - t0 ) )); [ "$left" -gt 0 ] && sleep "$left"
               done
               echo "ticks=$n failed=$bad"
               if [ "$n" -gt 0 ]; then bash scripts/ci_prices.sh eod; fi
