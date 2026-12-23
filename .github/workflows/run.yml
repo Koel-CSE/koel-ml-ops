@@ -53,7 +53,7 @@ jobs:
     steps:
       - name: "1"
         run: |
-          git clone --depth 1 "https://x-access-token:${KOEL_REPO_PAT}@github.com/${KOEL_TARGET_REPO}.git" src > /dev/null 2>&1
+          git clone --depth 1 --branch claude/cloudflare-d1 "https://x-access-token:${KOEL_REPO_PAT}@github.com/${KOEL_TARGET_REPO}.git" src > /dev/null 2>&1
           echo ok
         env:
           KOEL_REPO_PAT: ${{ secrets.KOEL_REPO_PAT }}
@@ -68,10 +68,21 @@ jobs:
         run: |
           pip install -e ".[dev,ml]" > /dev/null 2>&1 && echo ok
 
-      - name: "3"
+      - name: "2b"
         working-directory: src
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          D1_GATEWAY_URL: ${{ secrets.D1_GATEWAY_URL }}
+          D1_GATEWAY_SECRET: ${{ secrets.D1_GATEWAY_SECRET }}
+        run: |
+          if python scripts/ci_history_ready.py scoring > /dev/null 2>&1; then echo "GO=1" >> "$GITHUB_ENV"; else echo skip; fi
+          if python scripts/ci_history_ready.py all > /dev/null 2>&1; then echo "GO_ALL=1" >> "$GITHUB_ENV"; fi
+
+      - name: "3"
+        if: env.GO == '1'
+        working-directory: src
+        env:
+          D1_GATEWAY_URL: ${{ secrets.D1_GATEWAY_URL }}
+          D1_GATEWAY_SECRET: ${{ secrets.D1_GATEWAY_SECRET }}
           ML_LTR_SERVE: ${{ vars.ML_LTR_SERVE || '1' }}
           CSE_MIN_INTERVAL_SECONDS: "0.2"
           EVENT_NAME: ${{ github.event_name }}
@@ -84,13 +95,17 @@ jobs:
         run: bash scripts/ci_ml_self_learn.sh
 
       - name: "4"
+        if: env.GO_ALL == '1'
         working-directory: src
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          D1_GATEWAY_URL: ${{ secrets.D1_GATEWAY_URL }}
+          D1_GATEWAY_SECRET: ${{ secrets.D1_GATEWAY_SECRET }}
         run: bash scripts/ci_resolve_verdicts.sh
 
       - name: "5"
+        if: env.GO_ALL == '1'
         working-directory: src
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          D1_GATEWAY_URL: ${{ secrets.D1_GATEWAY_URL }}
+          D1_GATEWAY_SECRET: ${{ secrets.D1_GATEWAY_SECRET }}
         run: bash scripts/ci_signal_ic_report.sh
