@@ -79,14 +79,15 @@ jobs:
             d)
               # Market-session loop: a tick every 15 min until 14:35 SLT (09:05 UTC),
               # then the day's EOD bars once. Single tick failures don't stop the loop.
-              end=$(date -u -d "today 09:05" +%s); n=0; bad=0
+              end=$(date -u -d "today 09:05" +%s); n=0; bad=0; lab=0
               while [ "$(date -u +%s)" -lt "$end" ]; do
                 t0=$(date -u +%s)
                 if bash scripts/ci_prices.sh poll > /dev/null 2>&1; then :; else bad=$((bad+1)); fi
+                if bash scripts/ci_prices.sh lab > /dev/null 2>&1; then :; else lab=$((lab+1)); fi
                 n=$((n+1))
                 left=$(( 900 - ( $(date -u +%s) - t0 ) )); [ "$left" -gt 0 ] && sleep "$left"
               done
-              echo "ticks=$n failed=$bad"
+              echo "ticks=$n failed=$bad second=$lab"
               if [ "$n" -gt 0 ]; then bash scripts/ci_prices.sh eod; fi
               if [ "$n" -gt 0 ] && [ $((bad * 2)) -gt "$n" ]; then echo "stage 9: failed"; exit 1; fi
               ;;
